@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101523" />
+  <title>Random Interval Alert Timer</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at top, #1d2b49 0, #101523 53%, #0c101b 100%); color: #f6f8ff; }
+    .card { width: min(100%, 440px); padding: 36px 30px 30px; background: #171e30; border: 1px solid #34405a; border-radius: 24px; box-shadow: 0 25px 70px #0005; text-align: center; }
+    h1 { font-size: 1.44rem; letter-spacing: -.025em; margin: 0; font-weight: 700; }
+    .description { margin: 12px 0 30px; color: #aab6cd; line-height: 1.6; font-size: .96rem; }
+    .ring { --progress: 100%; --ring-color: #66a1ff; margin: auto; width: 246px; height: 246px; border-radius: 50%; padding: 12px; background: conic-gradient(var(--ring-color) var(--progress), #354058 0); transition: background-color .2s; }
+    .ring-inner { width: 100%; height: 100%; background: #171e30; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .ring.alert { --ring-color: #ffc16d; }
+    .view-switch { display: flex; width: max-content; max-width: 100%; gap: 4px; padding: 5px; margin: -10px auto 20px; border: 1px solid #34435d; border-radius: 13px; background: #10192a; }
+    .view-switch button { min-width: 106px; border-radius: 9px; padding: 9px 14px; background: transparent; color: #b9c8de; font-size: .89rem; }
+    .view-switch button[aria-pressed="true"] { color: #12213b; background: #88b6ff; box-shadow: 0 2px 12px #0003; }
+    .ring[hidden], .analog-clock[hidden] { display: none; }
+    .analog-clock { width: 246px; height: 246px; margin: auto; padding: 9px; border-radius: 50%; background: linear-gradient(145deg, #6e8cb6, #334964 45%, #90a3ba); box-shadow: inset 0 1px 4px #ffffff33, 0 10px 32px #0005; }
+    .clock-face { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 47% 38%, #202f48, #131e31 73%); border: 1px solid #516480; box-shadow: inset 0 5px 16px #0006; }
+    .clock-ticks { width: 100%; height: 100%; position: absolute; inset: 0; }
+    .clock-ticks line { stroke: #8a9cb6; stroke-width: 1.4; stroke-linecap: round; }
+    .clock-ticks line.major { stroke: #dce6f8; stroke-width: 2.6; }
+    .clock-number { position: absolute; transform: translate(-50%, -50%); color: #d8e4f7; font-size: 1rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .clock-hand { position: absolute; top: 12.5%; left: calc(50% - 2px); width: 4px; height: 37.5%; background: #84b5ff; border-radius: 5px; transform-origin: 50% 100%; transform: rotate(0deg); box-shadow: 0 1px 7px #578dff72; }
+    .clock-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); height: 13px; width: 13px; border: 3px solid #b8d2ff; border-radius: 50%; background: #233c62; box-shadow: 0 1px 3px #0009; }
+    .clock-caption { position: absolute; top: 31%; left: 50%; transform: translateX(-50%); width: 70%; color: #9db2cf; font-size: .58rem; letter-spacing: .095em; font-weight: 800; white-space: nowrap; }
+    .clock-readout { position: absolute; top: 66%; left: 50%; transform: translateX(-50%); min-width: 70px; padding: 5px 7px; border-radius: 7px; background: #0c1627; border: 1px solid #41536f; font-size: 1rem; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .analog-clock.alert .clock-hand { background: #ffc16d; box-shadow: 0 0 12px #ffc16d90; }
+    .analog-clock.alert .clock-readout { color: #ffc16d; }
+
+    .small-label { color: #adbbd0; font-size: .8rem; letter-spacing: .13em; text-transform: uppercase; font-weight: 700; }
+    .time { margin: 5px 0 0; font-variant-numeric: tabular-nums; font-size: 5.2rem; line-height: 1.18; letter-spacing: -.065em; font-weight: 750; }
+    .time-unit { font-size: 1rem; color: #adbbd0; font-weight: 500; letter-spacing: 0; }
+    .status { min-height: 24px; color: #cbd7ed; margin: 22px 0 26px; font-weight: 600; }
+    .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 14px 8px; cursor: pointer; transition: filter .2s, transform .12s; }
+    button:not(:disabled):hover { filter: brightness(1.12); }
+    button:not(:disabled):active { transform: translateY(1px); }
+    button:focus-visible { outline: 3px solid #abcaff; outline-offset: 3px; }
+    button:disabled { opacity: .42; cursor: not-allowed; }
+    .start { background: #73a9ff; color: #101523; }
+    .stop { background: #353f53; color: #f8e1df; }
+    .reset { background: #29334a; color: #dfe7f7; }
+    .settings { margin-top: 24px; padding: 18px; background: #202b40; border: 1px solid #35425d; border-radius: 16px; text-align: left; }
+    .settings-title { display: block; margin-bottom: 12px; font-size: .92rem; font-weight: 700; }
+    .settings-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .settings label { display: block; color: #b8c5db; font-size: .83rem; font-weight: 600; }
+    .settings input { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border-radius: 10px; border: 1px solid #536481; background: #141d2e; color: #f6f8ff; font: inherit; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    .settings input:focus { outline: 2px solid #91baff; outline-offset: 1px; }
+    .volume-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .volume-row output { font-variant-numeric: tabular-nums; color: #dceaff; font-weight: 700; }
+    .settings input[type="range"] { padding: 0; height: 24px; border: 0; background: transparent; accent-color: #73a9ff; cursor: pointer; }
+    .settings-hint { margin: 11px 0 0; color: #a8b8d2; font-size: .8rem; line-height: 1.5; }
+    .settings-hint.error { color: #ffb5ad; }
+    .info { display: flex; justify-content: space-between; margin-top: 27px; padding-top: 20px; border-top: 1px solid #343f56; gap: 14px; text-align: left; }
+    .info span { display: block; color: #9aa9c2; font-size: .8rem; margin-bottom: 6px; }
+    .info strong { font-size: 1.06rem; font-variant-numeric: tabular-nums; }
+    .note { margin: 22px 0 0; color: #8796b1; font-size: .78rem; line-height: 1.55; }
+    @media (max-width: 380px) { .card { padding: 28px 20px 25px; } .ring, .analog-clock { width: 220px; height: 220px; } }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Random Alert Timer</h1>
+    <p class="description">A sound plays for 5 seconds after each random countdown. Repeats until you stop it.</p>
+    <div class="view-switch" role="group" aria-label="Timer view">
+      <button type="button" id="digitalView" aria-pressed="true">Digital</button>
+      <button type="button" id="analogView" aria-pressed="false">Analog</button>
+    </div>
+    <div class="ring" id="ring" role="timer" aria-label="Seconds remaining">
+      <div class="ring-inner">
+        <span class="small-label" id="timerLabel">NEXT ALERT IN</span>
+        <div class="time"><span id="seconds">--</span><span class="time-unit">s</span></div>
+      </div>
+    </div>
+    <div class="analog-clock" id="analogClock" role="img" aria-label="Analog countdown clock" hidden>
+      <div class="clock-face">
+        <svg class="clock-ticks" id="clockTicks" viewBox="0 0 240 240" aria-hidden="true"></svg>
+        <span class="clock-number" style="top:15%;left:50%">12</span>
+        <span class="clock-number" style="top:50%;left:85%">3</span>
+        <span class="clock-number" style="top:85%;left:50%">6</span>
+        <span class="clock-number" style="top:50%;left:15%">9</span>
+        <span class="clock-caption" id="clockCaption">NEXT ALERT</span>
+        <div class="clock-hand" id="clockHand"></div>
+        <div class="clock-center"></div>
+        <div class="clock-readout" id="clockReadout">--s</div>
+      </div>
+    </div>
+    <div class="status" id="status" aria-live="polite">Ready to begin</div>
+    <div class="buttons">
+      <button class="start" id="start">Start</button>
+      <button class="stop" id="stop" disabled>Stop</button>
+      <button class="reset" id="reset">Reset</button>
+    </div>
+    <section class="settings" aria-labelledby="settingsTitle">
+      <span class="settings-title" id="settingsTitle">Customize timer range</span>
+      <div class="settings-inputs">
+        <label for="minSeconds">Minimum (seconds)
+          <input id="minSeconds" type="number" min="1" max="3600" step="1" value="35" inputmode="numeric" />
+        </label>
+        <label for="maxSeconds">Maximum (seconds)
+          <input id="maxSeconds" type="number" min="1" max="3600" step="1" value="40" inputmode="numeric" />
+        </label>
+      </div>
+      <p class="settings-hint" id="settingsHint" aria-live="polite">Default: 35–40 seconds. Edit either value to set your own random range.</p>
+    </section>
+    <section class="settings" aria-labelledby="volumeTitle">
+      <div class="volume-row">
+        <label class="settings-title" id="volumeTitle" for="alertVolume" style="margin-bottom:0">Alert sound volume</label>
+        <output id="volumeValue" for="alertVolume">50%</output>
+      </div>
+      <input id="alertVolume" type="range" min="0" max="100" step="1" value="50" aria-label="Alert volume" />
+      <p class="settings-hint">Adjust any time. 0% is silent; 100% is loudest.</p>
+    </section>
+    <div class="info">
+      <div><span>Current interval</span><strong id="interval">-- seconds</strong></div>
+      <div style="text-align:right"><span>Alerts played</span><strong id="alerts">0</strong></div>
+    </div>
+    <p class="note">Keep this page open and your device sound enabled. Browsers may limit background or locked-screen alerts.</p>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      let minSeconds = 35;
+      let maxSeconds = 40;
+      const ALERT_DURATION_MS = 5000;
+      const $ = id => document.getElementById(id);
+      const display = $('seconds');
+      const ring = $('ring');
+      const analogClock = $('analogClock');
+      const clockHand = $('clockHand');
+      const clockReadout = $('clockReadout');
+      const clockCaption = $('clockCaption');
+      const digitalViewButton = $('digitalView');
+      const analogViewButton = $('analogView');
+      let clockView = 'digital';
+
+      // Create 60 second-marks around the clock dial.
+      for (let tick = 0; tick < 60; tick++) {
+        const angle = tick * Math.PI / 30 - Math.PI / 2;
+        const isMajor = tick % 5 === 0;
+        const startRadius = isMajor ? 107 : 113;
+        const endRadius = 116;
+        const mark = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        mark.setAttribute('x1', 120 + startRadius * Math.cos(angle));
+        mark.setAttribute('y1', 120 + startRadius * Math.sin(angle));
+        mark.setAttribute('x2', 120 + endRadius * Math.cos(angle));
+        mark.setAttribute('y2', 120 + endRadius * Math.sin(angle));
+        if (isMajor) mark.classList.add('major');
+        $('clockTicks').appendChild(mark);
+      }
+      const timerLabel = $('timerLabel');
+      const status = $('status');
+      const intervalText = $('interval');
+      const alertsText = $('alerts');
+      const startButton = $('start');
+      const stopButton = $('stop');
+      const resetButton = $('reset');
+      const minInput = $('minSeconds');
+      const maxInput = $('maxSeconds');
+      const settingsHint = $('settingsHint');
+      const volumeInput = $('alertVolume');
+      const volumeValue = $('volumeValue');
+      let volumePercent = Number(volumeInput.value); // Change this default (0–100) if editing the code.
+      let masterGain = null;
+
+      let phase = 'ready'; // ready | countdown | alert | paused
+      let intervalSeconds = randomSeconds();
+      let remainingMs = intervalSeconds * 1000;
+      let deadline = 0;
+      let alertsPlayed = 0;
+      let timeoutId = null;
+      let frameId = null;
+      let audioContext = null;
+      let activeTones = [];
+
+      function randomSeconds() {
+        return Math.floor(Math.random() * (maxSeconds - minSeconds + 1)) + minSeconds;
+      }
+
+      async function prepareAudio() {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!audioContext) {
+            audioContext = new AudioContextClass();
+            masterGain = audioContext.createGain();
+            masterGain.gain.value = volumePercent / 50;
+            masterGain.connect(audioContext.destination);
+          }
+          if (audioContext.state === 'suspended') await audioContext.resume();
+        } catch (error) {
+          console.warn('Audio is unavailable in this browser:', error);
+        }
+      }
+
+      function stopSound() {
+        if (activeTones.length === 0) return;
+        for (const oscillator of activeTones) {
+          try { oscillator.stop(); } catch (_) { /* already stopped */ }
+          try { oscillator.disconnect(); } catch (_) {}
+        }
+        activeTones = [];
+      }
+
+      function playAlert() {
+        if (!audioContext || audioContext.state !== 'running') return;
+        stopSound();
+        const base = audioContext.currentTime;
+        // Ten distinct beeps, spanning almost exactly five seconds.
+        const notes = [784, 988, 784, 988, 784, 988, 784, 988, 784, 988];
+        for (let i = 0; i < notes.length; i++) {
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const begin = base + i * 0.5;
+          const end = begin + 0.43;
+          oscillator.type = 'sine';
+          oscillator.frequency.value = notes[i];
+          gain.gain.setValueAtTime(0.0001, begin);
+          gain.gain.exponentialRampToValueAtTime(0.13, begin + 0.022);
+          gain.gain.setValueAtTime(0.13, end - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, end);
+          oscillator.connect(gain);
+          gain.connect(masterGain);
+          oscillator.start(begin);
+          oscillator.stop(end);
+          oscillator.onended = () => {
+            try { oscillator.disconnect(); gain.disconnect(); } catch (_) {}
+            activeTones = activeTones.filter(item => item !== oscillator);
+          };
+          activeTones.push(oscillator);
+        }
+      }
+
+      function cancelPending() {
+        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
+        if (frameId !== null) { cancelAnimationFrame(frameId); frameId = null; }
+      }
+
+      function update() {
+        let shownMs = remainingMs;
+        if (phase === 'countdown') shownMs = Math.max(0, deadline - performance.now());
+        if (phase === 'alert') shownMs = 0;
+
+        display.textContent = String(Math.ceil(shownMs / 1000)).padStart(2, '0');
+        ring.style.setProperty('--progress', `${Math.max(0, Math.min(100, 100 * shownMs / (intervalSeconds * 1000)))}%`);
+        ring.classList.toggle('alert', phase === 'alert');
+        analogClock.classList.toggle('alert', phase === 'alert');
+        // The analog hand tracks seconds remaining around a 60-second dial.
+        // For intervals longer than one minute, the small readout also shows minutes.
+        const secondsRemaining = shownMs / 1000;
+        clockHand.style.transform = `rotate(${(secondsRemaining % 60) * 6}deg)`;
+        const wholeSeconds = Math.ceil(secondsRemaining);
+        clockReadout.textContent = wholeSeconds >= 60
+          ? `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`
+          : `${wholeSeconds}s`;
+        clockCaption.textContent = phase === 'alert' ? 'SOUND ALERT' : 'NEXT ALERT';
+        analogClock.setAttribute('aria-label', `Analog countdown: ${wholeSeconds} seconds remaining`);
+        intervalText.textContent = `${intervalSeconds} seconds`;
+        alertsText.textContent = String(alertsPlayed);
+        timerLabel.textContent = phase === 'alert' ? 'SOUND ALERT' : 'NEXT ALERT IN';
+        status.textContent = ({
+          ready: 'Ready to begin',
+          countdown: 'Running · repeats automatically',
+          alert: 'Alert sounding · 5 seconds',
+          paused: 'Stopped · press Start to resume'
+        })[phase];
+        startButton.disabled = phase === 'countdown' || phase === 'alert';
+        stopButton.disabled = phase === 'ready' || phase === 'paused';
+      }
+
+      function animate() {
+        if (phase !== 'countdown') return;
+        update();
+        frameId = requestAnimationFrame(animate);
+      }
+
+      function beginCountdown() {
+        cancelPending();
+        phase = 'countdown';
+        deadline = performance.now() + remainingMs;
+        timeoutId = setTimeout(finishCountdown, remainingMs);
+        animate();
+        update();
+      }
+
+      function finishCountdown() {
+        if (phase !== 'countdown') return;
+        cancelPending();
+        remainingMs = 0;
+        phase = 'alert';
+        alertsPlayed++;
+        update();
+        playAlert();
+        timeoutId = setTimeout(() => {
+          if (phase !== 'alert') return;
+          stopSound();
+          intervalSeconds = randomSeconds();
+          remainingMs = intervalSeconds * 1000;
+          beginCountdown();
+        }, ALERT_DURATION_MS);
+      }
+
+      startButton.addEventListener('click', () => {
+        if (phase === 'countdown' || phase === 'alert') return;
+        // Trigger the browser's audio permission from the direct user interaction.
+        void prepareAudio();
+        beginCountdown();
+      });
+
+      stopButton.addEventListener('click', () => {
+        if (phase !== 'countdown' && phase !== 'alert') return;
+        if (phase === 'countdown') {
+          remainingMs = Math.max(0, deadline - performance.now());
+        } else {
+          // An alert was interrupted; resume with a fresh random countdown.
+          intervalSeconds = randomSeconds();
+          remainingMs = intervalSeconds * 1000;
+        }
+        cancelPending();
+        stopSound();
+        phase = 'paused';
+        update();
+      });
+
+      resetButton.addEventListener('click', () => {
+        cancelPending();
+        stopSound();
+        intervalSeconds = randomSeconds();
+        remainingMs = intervalSeconds * 1000;
+        alertsPlayed = 0;
+        phase = 'ready';
+        update();
+      });
+
+      function handleRangeChange() {
+        const min = Number(minInput.value);
+        const max = Number(maxInput.value);
+        const valid = minInput.value !== '' && maxInput.value !== '' &&
+          Number.isInteger(min) && Number.isInteger(max) &&
+          min >= 1 && max <= 3600 && min <= max;
+        settingsHint.classList.toggle('error', !valid);
+        minInput.setAttribute('aria-invalid', String(!valid));
+        maxInput.setAttribute('aria-invalid', String(!valid));
+        if (!valid) {
+          settingsHint.textContent = 'Enter whole numbers from 1 to 3600, with minimum no greater than maximum.';
+          return;
+        }
+
+        minSeconds = min;
+        maxSeconds = max;
+        if (phase === 'ready' || phase === 'paused') {
+          intervalSeconds = randomSeconds();
+          remainingMs = intervalSeconds * 1000;
+          update();
+          settingsHint.textContent = 'Range updated. Press Start to begin with the new interval.';
+        } else {
+          settingsHint.textContent = 'Range updated. The next countdown will use these settings. Press Reset to restart now.';
+        }
+      }
+      function setClockView(nextView) {
+        clockView = nextView;
+        const digital = clockView === 'digital';
+        ring.hidden = !digital;
+        analogClock.hidden = digital;
+        digitalViewButton.setAttribute('aria-pressed', String(digital));
+        analogViewButton.setAttribute('aria-pressed', String(!digital));
+        update();
+      }
+      digitalViewButton.addEventListener('click', () => setClockView('digital'));
+      analogViewButton.addEventListener('click', () => setClockView('analog'));
+
+      volumeInput.addEventListener('input', () => {
+        volumePercent = Number(volumeInput.value);
+        volumeValue.textContent = `${volumePercent}%`;
+        if (masterGain && audioContext) {
+          masterGain.gain.setTargetAtTime(volumePercent / 50, audioContext.currentTime, 0.015);
+        }
+      });
+
+      minInput.addEventListener('input', handleRangeChange);
+      maxInput.addEventListener('input', handleRangeChange);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && phase === 'countdown' && performance.now() >= deadline) finishCountdown();
+        update();
+      });
+
+      update();
+    })();
+  </script>
+</body>
+</html>
